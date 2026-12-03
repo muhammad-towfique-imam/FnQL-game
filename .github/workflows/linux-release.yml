@@ -1,0 +1,117 @@
+name: Linux x86_64 release
+
+# Builds the FnQL engine (pinned upstream commit) and this FnQL-game branch
+# for Linux x86_64 in Ubuntu 20.04 (glibc 2.31), the same way FnQL's own CI
+# does, and packages them as one .tar.gz without any Quake Live game files.
+# Run it by hand, or push a tag "linux-v*" to also publish a GitHub release.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "linux-v*"
+
+env:
+  FNQL_REPOSITORY: themuffinator/FnQL
+  FNQL_COMMIT: 828ce21e92be74067f74d735729a1e087dfb3d96
+  FNQL_LINUX_GLIBC_MAX: "2.31"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and package Linux x86_64
+    runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:20.04
+      env:
+        DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install tools
+        run: |
+          apt-get -qq -o Acquire::Retries=3 update
+          apt-get -y install git make python3 python3-pip binutils gcc g++ ninja-build \
+            libcurl4-openssl-dev libjpeg-dev libogg-dev libvorbis-dev mesa-common-dev \
+            libxxf86dga-dev libxrandr-dev libxxf86vm-dev libasound2-dev libopenal-dev
+          python3 -m pip install meson==1.9.1
+
+      - name: Check out FnQL-game (this branch)
+        uses: actions/checkout@v4
+        with:
+          path: FnQL-game
+          fetch-depth: 0
+
+      - name: Check out the FnQL engine
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FNQL_REPOSITORY }}
+          ref: ${{ env.FNQL_COMMIT }}
+          path: FnQL
+          submodules: recursive
+
+      - name: Build the FnQL engine
+        working-directory: FnQL
+        run: |
+          meson subprojects download fontstash
+          make install -j"$(nproc)" ARCH=x86_64 COMPILE_ARCH=x86_64 CC=gcc DESTDIR=bin \
+            USE_SDL=0 USE_RENDERER_DLOPEN=1 USE_GLX=1 USE_VK=1 USE_RTX=1
+          python3 scripts/verify_release_layout.py bin/FnQL-pkg.fnz
+          ls -la bin
+
+      - name: Build and test FnQL-game
+        env:
+          FNQL_HEADLESS: "2"
+        run: |
+          git config --global --add safe.directory "$PWD/FnQL-game"
+          meson setup game-build FnQL-game --buildtype=release --prefix "$PWD/game-install" \
+            "-Dfnql-root=$PWD/FnQL" -Dc_link_args=-s
+          meson compile -C game-build
+          meson test -C game-build --print-errorlogs
+          meson install -C game-build --no-rebuild
+
+      - name: Stage FnQL-game modules
+        run: |
+          python3 FnQL/scripts/fnql_game.py stage --platform linux --arch x86_64 \
+            --install-root game-install --source FnQL-game --output game-stage
+
+      - name: Assemble the package
+        id: pkg
+        run: |
+          short_engine="$(echo "$FNQL_COMMIT" | cut -c1-8)"
+          short_game="$(git -C FnQL-game rev-parse --short=8 HEAD)"
+          name="fnql-linux-x86_64-engine-${short_engine}-game-${short_game}"
+          mkdir -p "pkg/$name"
+          cp -a FnQL/bin/. "pkg/$name/"
+          cp -a game-stage/. "pkg/$name/"
+          cp FnQL-game/packaging/linux/run-fnql.sh FnQL-game/packaging/linux/README.txt "pkg/$name/"
+          chmod +x "pkg/$name/run-fnql.sh" "pkg/$name/fnql.x64" "pkg/$name/fnql.ded.x64"
+          {
+            echo "FnQL engine:  https://github.com/${FNQL_REPOSITORY} @ ${FNQL_COMMIT}"
+            echo "FnQL-game:    https://github.com/${GITHUB_REPOSITORY} @ $(git -C FnQL-game rev-parse HEAD) (${GITHUB_REF_NAME})"
+            echo "Built:        $(date -u +%Y-%m-%dT%H:%M:%SZ) in ubuntu:20.04 by GitHub Actions run ${GITHUB_RUN_ID}"
+          } > "pkg/$name/BUILD-INFO.txt"
+          python3 FnQL/scripts/check_elf_glibc.py --max-glibc "$FNQL_LINUX_GLIBC_MAX" --require-elf "pkg/$name"
+          tar -C pkg -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          ls -la "pkg/$name" "pkg/$name/baseq3"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: |
+            ${{ steps.pkg.outputs.name }}.tar.gz
+            ${{ steps.pkg.outputs.name }}.tar.gz.sha256
+          if-no-files-found: error
+
+      - name: Publish a GitHub release
+        if: startsWith(github.ref, 'refs/tags/linux-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: FnQL Linux x86_64 ${{ github.ref_name }}
+          body_path: FnQL-game/packaging/linux/README.txt
+          files: |
+            ${{ steps.pkg.outputs.name }}.tar.gz
+            ${{ steps.pkg.outputs.name }}.tar.gz.sha256
