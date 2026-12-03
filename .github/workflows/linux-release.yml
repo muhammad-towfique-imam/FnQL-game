@@ -72,7 +72,13 @@ jobs:
 
       - name: Stage FnQL-game modules
         run: |
-          python3 FnQL/scripts/fnql_game.py stage --platform linux --arch x86_64 \
+          # FnQL's version/fnql_game.json pins the upstream FnQL-game commit, and
+          # the staging script refuses any other checkout. Pin this fork and
+          # commit instead; the pin also sets the source link in BUILD-INFO.txt.
+          printf '{\n  "repository": "%s",\n  "commit": "%s"\n}\n' \
+            "$GITHUB_REPOSITORY" "$(git -C FnQL-game rev-parse HEAD)" > fnql_game_pin.json
+          cat fnql_game_pin.json
+          python3 FnQL/scripts/fnql_game.py --pin fnql_game_pin.json stage --platform linux --arch x86_64 \
             --install-root game-install --source FnQL-game --output game-stage
 
       - name: Assemble the package
