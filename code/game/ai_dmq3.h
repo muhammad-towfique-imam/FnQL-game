@@ -176,6 +176,18 @@ extern vmCvar_t bot_challenge;
 extern vmCvar_t bot_attackDistance;
 extern vmCvar_t bot_attackRange;
 extern vmCvar_t bot_noFire;
+extern vmCvar_t bot_strafeStyle;
+extern vmCvar_t bot_strafeMinTime;
+extern vmCvar_t bot_strafeMaxTime;
+extern vmCvar_t bot_strafeBias;
+extern vmCvar_t bot_strafeBiasTime;
+extern vmCvar_t bot_strafeWallDist;
+extern vmCvar_t bot_strafeReaction;
+extern vmCvar_t bot_strafeJump;
+extern vmCvar_t bot_strafeDebug;
+extern vmCvar_t bot_strafeShortChance;
+extern vmCvar_t bot_strafeShortMin;
+extern vmCvar_t bot_strafeShortMax;
 
 extern bot_goal_t ctf_redflag;
 extern bot_goal_t ctf_blueflag;
