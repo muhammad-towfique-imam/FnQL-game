@@ -261,6 +261,12 @@ typedef struct bot_state_s
 	bot_waypoint_t *patrolpoints;					//patrol points
 	bot_waypoint_t *curpatrolpoint;					//current patrol point the bot is going for
 	int patrolflags;								//patrol flags
+	// FnQL-game target-bot strafe state (bot_strafeStyle)
+	float strafeflip_time;							//time of the next strafe direction change
+	float strafebias_time;							//time of the next global bias change
+	int strafebias_right;							//global bias direction: 1 right, 0 left
+	float strafemirror_time;						//time when the bot may react to the enemy strafe
+	float strafestart_time;							//time the current strafe segment started
 } bot_state_t;
 
 //resets the whole bot state

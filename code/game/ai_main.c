@@ -1469,6 +1469,15 @@ int BotAIStartFrame(int time) {
 	trap_Cvar_Update(&bot_attackDistance);
 	trap_Cvar_Update(&bot_attackRange);
 	trap_Cvar_Update(&bot_noFire);
+	trap_Cvar_Update(&bot_strafeStyle);
+	trap_Cvar_Update(&bot_strafeMinTime);
+	trap_Cvar_Update(&bot_strafeMaxTime);
+	trap_Cvar_Update(&bot_strafeBias);
+	trap_Cvar_Update(&bot_strafeBiasTime);
+	trap_Cvar_Update(&bot_strafeWallDist);
+	trap_Cvar_Update(&bot_strafeReaction);
+	trap_Cvar_Update(&bot_strafeJump);
+	trap_Cvar_Update(&bot_strafeDebug);
 	trap_Cvar_Update(&bot_thinktime);
 	trap_Cvar_Update(&bot_memorydump);
 	trap_Cvar_Update(&bot_saveroutingcache);
