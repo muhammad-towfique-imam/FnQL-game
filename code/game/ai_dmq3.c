@@ -75,6 +75,9 @@ vmCvar_t bot_strafeWallDist;
 vmCvar_t bot_strafeReaction;
 vmCvar_t bot_strafeJump;
 vmCvar_t bot_strafeDebug;
+vmCvar_t bot_strafeShortChance;
+vmCvar_t bot_strafeShortMin;
+vmCvar_t bot_strafeShortMax;
 vmCvar_t bot_predictobstacles;
 vmCvar_t g_spSkill;
 
@@ -2704,20 +2707,46 @@ static float BotStrafeFreeSpace(bot_state_t *bs, vec3_t dir) {
 ==================
 BotStrafeLength
 
-FnQL-game target-bot: the length of the next strafe segment. A segment in
-the global bias direction is longer, a segment against it is shorter, but
-never shorter than bot_strafeMinTime (no "ad-spam").
+FnQL-game target-bot: the length of the next strafe segment, and its
+minimum in bs->strafesegmin_time.
+Long segments: a random length between bot_strafeMinTime and
+bot_strafeMaxTime. A segment in the global bias direction is longer, a
+segment against it is shorter, but never shorter than bot_strafeMinTime
+(no "ad-spam").
+Short segments (jukes): with chance bot_strafeShortChance a long segment is
+replaced by a burst of 1 to 3 short segments of bot_strafeShortMin to
+bot_strafeShortMax seconds. The segment after a burst is always long, so
+long runs mix with short jukes at random.
 ==================
 */
 static float BotStrafeLength(bot_state_t *bs, qboolean withbias) {
 	float mint = bot_strafeMinTime.value > 0.05f ? bot_strafeMinTime.value : 0.05f;
 	float maxt = bot_strafeMaxTime.value > mint ? bot_strafeMaxTime.value : mint;
 	float bias = bot_strafeBias.value;
-	float len = mint + random() * (maxt - mint);
+	float len;
 
+	// strafeburst: > 0 short segments left, 0 free choice, -1 the segment
+	// after a burst is always long (long runs between the jukes)
+	if (bs->strafeburst < 0) {
+		bs->strafeburst = 0;
+	}
+	else if (bs->strafeburst == 0 && bot_strafeShortChance.value > 0 && random() < bot_strafeShortChance.value) {
+		bs->strafeburst = 1 + (int)(random() * 3.0f);
+		if (bs->strafeburst > 3) bs->strafeburst = 3;
+	}
+	if (bs->strafeburst > 0) {
+		float smin = bot_strafeShortMin.value > 0.05f ? bot_strafeShortMin.value : 0.05f;
+		float smax = bot_strafeShortMax.value > smin ? bot_strafeShortMax.value : smin;
+		bs->strafeburst--;
+		if (bs->strafeburst == 0) bs->strafeburst = -1;
+		bs->strafesegmin_time = smin;
+		return smin + random() * (smax - smin);
+	}
+	len = mint + random() * (maxt - mint);
 	if (bias < 0) bias = 0;
 	if (bias > 0.9f) bias = 0.9f;
 	len *= withbias ? 1.0f + bias : 1.0f - bias;
+	bs->strafesegmin_time = mint;
 	return len < mint ? mint : len;
 }
 
@@ -2733,24 +2762,28 @@ static void BotStrafeSet(bot_state_t *bs, qboolean right, vec3_t dir, const char
 	float len, free, wall;
 
 	if (bot_strafeDebug.integer) {
-		G_Printf("strafe %.2f %s %s after %.2f s\n", now, right ? "R" : "L", reason, now - bs->strafestart_time);
+		G_Printf("strafe %.2f %s %s after %.2f s%s\n", now, right ? "R" : "L", reason, now - bs->strafestart_time, bs->strafesegmin_time < bot_strafeMinTime.value ? " (short)" : "");
 	}
 
 	if (right) bs->flags |= BFL_STRAFERIGHT;
 	else bs->flags &= ~BFL_STRAFERIGHT;
 	bs->strafestart_time = now;
 	len = BotStrafeLength(bs, right == (bs->strafebias_right ? qtrue : qfalse));
+	if (bot_strafeDebug.integer > 1) {
+		vec3_t back;
+		VectorNegate(dir, back);
+		G_Printf("  free ahead %.0f behind %.0f\n", BotStrafeFreeSpace(bs, dir), BotStrafeFreeSpace(bs, back));
+	}
 	// geometry: in a narrow space, turn at a random point before the wall,
 	// so that the walls do not give the bot a fixed rhythm
 	wall = bot_strafeWallDist.value > 0 ? bot_strafeWallDist.value : 0;
 	free = BotStrafeFreeSpace(bs, dir) - wall;
 	if (free < 0) free = 0;
 	if (len > free / 320.0f) {
-		float mint = bot_strafeMinTime.value > 0.05f ? bot_strafeMinTime.value : 0.05f;
-		// turn at 50-100% of the way to the wall, but never before
-		// bot_strafeMinTime (no "ad-spam"); the wall check ends it earlier
+		// turn at 50-100% of the way to the wall, but never before the
+		// minimum of this segment (no "ad-spam"); the wall check ends it earlier
 		len = free / 320.0f * (0.5f + 0.5f * random());
-		if (len < mint) len = mint;
+		if (len < bs->strafesegmin_time) len = bs->strafesegmin_time;
 	}
 	bs->strafeflip_time = now + len;
 	bs->attackstrafe_time = 0;
@@ -2776,7 +2809,6 @@ strafe.
 */
 static qboolean BotStrafeDirection(bot_state_t *bs, vec3_t sideward) {
 	float now = FloatTime();
-	float mint = bot_strafeMinTime.value > 0.05f ? bot_strafeMinTime.value : 0.05f;
 	qboolean right = (bs->flags & BFL_STRAFERIGHT) ? qtrue : qfalse;
 	vec3_t rightdir, leftdir;
 	gentity_t *enemy;
@@ -2807,9 +2839,11 @@ static qboolean BotStrafeDirection(bot_state_t *bs, vec3_t sideward) {
 	if (bs->strafebias_right && BotStrafeWallNear(bs, rightdir)) bs->strafebias_right = 0;
 	else if (!bs->strafebias_right && BotStrafeWallNear(bs, leftdir)) bs->strafebias_right = 1;
 
-	// near a wall: turn away now (not in the first 0.1 s of a segment, so
-	// that the bot does not shake between two near walls)
-	if (now - bs->strafestart_time > 0.1f && BotStrafeWallNear(bs, right ? rightdir : leftdir)) {
+	// near a wall: turn away now, but only if the other side has more free
+	// space (between two near walls the bot would shake), and not in the
+	// first 0.1 s of a segment
+	if (now - bs->strafestart_time > 0.1f && BotStrafeWallNear(bs, right ? rightdir : leftdir) &&
+			BotStrafeFreeSpace(bs, right ? leftdir : rightdir) > BotStrafeFreeSpace(bs, right ? rightdir : leftdir) + 32) {
 		BotStrafeSet(bs, !right, right ? leftdir : rightdir, "wall");
 		bs->strafemirror_time = 0;
 		return qtrue;
@@ -2832,7 +2866,7 @@ static qboolean BotStrafeDirection(bot_state_t *bs, vec3_t sideward) {
 				if (bs->strafemirror_time <= 0) {
 					bs->strafemirror_time = now + (bot_strafeReaction.value > 0 ? bot_strafeReaction.value : 0);
 				}
-				if (bs->strafemirror_time <= now && now - bs->strafestart_time >= mint) {
+				if (bs->strafemirror_time <= now && now - bs->strafestart_time >= bs->strafesegmin_time) {
 					BotStrafeSet(bs, target, target ? rightdir : leftdir, "mirror");
 					bs->strafemirror_time = 0;
 					return qtrue;
@@ -5835,6 +5869,9 @@ void BotSetupDeathmatchAI(void) {
 	trap_Cvar_Register(&bot_strafeReaction, "bot_strafeReaction", "0.2", 0);
 	trap_Cvar_Register(&bot_strafeJump, "bot_strafeJump", "0", 0);
 	trap_Cvar_Register(&bot_strafeDebug, "bot_strafeDebug", "0", 0);
+	trap_Cvar_Register(&bot_strafeShortChance, "bot_strafeShortChance", "0", 0);
+	trap_Cvar_Register(&bot_strafeShortMin, "bot_strafeShortMin", "0.15", 0);
+	trap_Cvar_Register(&bot_strafeShortMax, "bot_strafeShortMax", "0.35", 0);
 	trap_Cvar_Register(&bot_predictobstacles, "bot_predictobstacles", "1", 0);
 	trap_Cvar_Register(&g_spSkill, "g_spSkill", "2", 0);
 	//

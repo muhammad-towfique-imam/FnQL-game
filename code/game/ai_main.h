@@ -267,6 +267,8 @@ typedef struct bot_state_s
 	int strafebias_right;							//global bias direction: 1 right, 0 left
 	float strafemirror_time;						//time when the bot may react to the enemy strafe
 	float strafestart_time;							//time the current strafe segment started
+	float strafesegmin_time;						//minimum length of the current strafe segment
+	int strafeburst;								//short strafe segments left in the burst
 } bot_state_t;
 
 //resets the whole bot state

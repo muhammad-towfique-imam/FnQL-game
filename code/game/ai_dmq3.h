@@ -185,6 +185,9 @@ extern vmCvar_t bot_strafeWallDist;
 extern vmCvar_t bot_strafeReaction;
 extern vmCvar_t bot_strafeJump;
 extern vmCvar_t bot_strafeDebug;
+extern vmCvar_t bot_strafeShortChance;
+extern vmCvar_t bot_strafeShortMin;
+extern vmCvar_t bot_strafeShortMax;
 
 extern bot_goal_t ctf_redflag;
 extern bot_goal_t ctf_blueflag;

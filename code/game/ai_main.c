@@ -1478,6 +1478,9 @@ int BotAIStartFrame(int time) {
 	trap_Cvar_Update(&bot_strafeReaction);
 	trap_Cvar_Update(&bot_strafeJump);
 	trap_Cvar_Update(&bot_strafeDebug);
+	trap_Cvar_Update(&bot_strafeShortChance);
+	trap_Cvar_Update(&bot_strafeShortMin);
+	trap_Cvar_Update(&bot_strafeShortMax);
 	trap_Cvar_Update(&bot_thinktime);
 	trap_Cvar_Update(&bot_memorydump);
 	trap_Cvar_Update(&bot_saveroutingcache);
