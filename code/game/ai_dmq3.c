@@ -62,6 +62,10 @@ vmCvar_t bot_fastchat;
 vmCvar_t bot_nochat;
 vmCvar_t bot_testrchat;
 vmCvar_t bot_challenge;
+// FnQL-game target-bot practice cvars. The defaults keep the stock behavior.
+vmCvar_t bot_attackDistance;
+vmCvar_t bot_attackRange;
+vmCvar_t bot_noFire;
 vmCvar_t bot_predictobstacles;
 vmCvar_t g_spSkill;
 
@@ -2721,8 +2725,11 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 		attack_range = 0;
 	}
 	else {
-		attack_dist = IDEAL_ATTACKDIST;
-		attack_range = 40;
+		// bot_attackDistance and bot_attackRange (defaults 140 and 40, the
+		// stock IDEAL_ATTACKDIST and range) set the distance that the bot
+		// keeps from its enemy while it strafes.
+		attack_dist = bot_attackDistance.value >= 0 ? bot_attackDistance.value : IDEAL_ATTACKDIST;
+		attack_range = bot_attackRange.value >= 0 ? bot_attackRange.value : 40;
 	}
 	//if the bot is stupid
 	if (attack_skill <= 0.4) {
@@ -3748,6 +3755,8 @@ void BotCheckAttack(bot_state_t *bs) {
 	aas_entityinfo_t entinfo;
 	vec3_t mins = {-8, -8, -8}, maxs = {8, 8, 8};
 
+	// bot_noFire: the bot aims and moves, but it does not shoot (target practice)
+	if (bot_noFire.integer) return;
 	attackentity = bs->enemy;
 	//
 	BotEntityInfo(attackentity, &entinfo);
@@ -5604,6 +5613,9 @@ void BotSetupDeathmatchAI(void) {
 	trap_Cvar_Register(&bot_nochat, "bot_nochat", "0", 0);
 	trap_Cvar_Register(&bot_testrchat, "bot_testrchat", "0", 0);
 	trap_Cvar_Register(&bot_challenge, "bot_challenge", "0", 0);
+	trap_Cvar_Register(&bot_attackDistance, "bot_attackDistance", "140", 0);
+	trap_Cvar_Register(&bot_attackRange, "bot_attackRange", "40", 0);
+	trap_Cvar_Register(&bot_noFire, "bot_noFire", "0", 0);
 	trap_Cvar_Register(&bot_predictobstacles, "bot_predictobstacles", "1", 0);
 	trap_Cvar_Register(&g_spSkill, "g_spSkill", "2", 0);
 	//

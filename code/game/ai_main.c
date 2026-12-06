@@ -1466,6 +1466,9 @@ int BotAIStartFrame(int time) {
 	trap_Cvar_Update(&bot_fastchat);
 	trap_Cvar_Update(&bot_nochat);
 	trap_Cvar_Update(&bot_testrchat);
+	trap_Cvar_Update(&bot_attackDistance);
+	trap_Cvar_Update(&bot_attackRange);
+	trap_Cvar_Update(&bot_noFire);
 	trap_Cvar_Update(&bot_thinktime);
 	trap_Cvar_Update(&bot_memorydump);
 	trap_Cvar_Update(&bot_saveroutingcache);
