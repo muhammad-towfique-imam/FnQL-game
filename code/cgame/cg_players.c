@@ -2408,6 +2408,9 @@ void CG_Player( centity_t *cent ) {
 				return;
 			}
 		}
+	} else if ( cent->currentState.number == cg.demoFollowClient ) {
+		// FnQL-game: the view is at the eyes of this player (cg_demoFollow)
+		renderfx = RF_THIRD_PERSON;
 	}
 
 	if ( cg_deadBodyDarken.integer && cent->currentState.eFlags & EF_DEAD )

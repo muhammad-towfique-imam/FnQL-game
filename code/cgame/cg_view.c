@@ -630,6 +630,77 @@ static void CG_FilterViewAngles( vec3_t angles ) {
 	head = ( head + 1 ) & 31;
 }
 
+/*
+===============
+CG_DemoFollowClient
+
+FnQL-game: during demo playback, the client that cg_demoFollow names (a
+client number, or a part of a player name), or -1. The client must be in
+the current snapshot, so that its position and view angles are known.
+===============
+*/
+static vmCvar_t cg_demoFollow;	// not in the retail cvar table (wire contract)
+
+static int CG_DemoFollowClient( void ) {
+	static qboolean registered = qfalse;
+	const char *want;
+	char name[MAX_QPATH], low[MAX_QPATH];
+	int i, num = -1;
+
+	if ( !registered ) {
+		trap_Cvar_Register( &cg_demoFollow, "cg_demoFollow", "", 0 );
+		registered = qtrue;
+	}
+	trap_Cvar_Update( &cg_demoFollow );
+	want = cg_demoFollow.string;
+
+	if ( !cg.demoPlayback || !cg.snap || !want[0] ) {
+		return -1;
+	}
+	if ( want[0] >= '0' && want[0] <= '9' ) {
+		num = atoi( want );
+	} else {
+		Q_strncpyz( low, want, sizeof( low ) );
+		Q_strlwr( low );
+		for ( i = 0; i < MAX_CLIENTS; i++ ) {
+			if ( !cgs.clientinfo[i].infoValid ) {
+				continue;
+			}
+			Q_strncpyz( name, cgs.clientinfo[i].name, sizeof( name ) );
+			Q_CleanStr( name );
+			Q_strlwr( name );
+			if ( strstr( name, low ) ) {
+				num = i;
+				break;
+			}
+		}
+	}
+	if ( num < 0 || num >= MAX_CLIENTS || num == cg.snap->ps.clientNum ) {
+		return -1;
+	}
+	if ( !cg_entities[num].currentValid || ( cg_entities[num].currentState.eFlags & EF_DEAD ) ) {
+		return -1;
+	}
+	return num;
+}
+
+/*
+===============
+CG_DemoFollowView
+
+FnQL-game: put the view at the eyes of cg.demoFollowClient.
+===============
+*/
+static void CG_DemoFollowView( void ) {
+	centity_t *cent = &cg_entities[cg.demoFollowClient];
+	int legs = cent->currentState.legsAnim & ~ANIM_TOGGLEBIT;
+
+	VectorCopy( cent->lerpOrigin, cg.refdef.vieworg );
+	cg.refdef.vieworg[2] += ( legs == LEGS_IDLECR || legs == LEGS_WALKCR ) ? CROUCH_VIEWHEIGHT : DEFAULT_VIEWHEIGHT;
+	VectorCopy( cent->lerpAngles, cg.refdefViewAngles );
+	cg.refdefViewAngles[ROLL] = 0;
+}
+
 static int CG_CalcViewValues( void ) {
 	playerState_t	*ps;
 
@@ -698,7 +769,10 @@ static int CG_CalcViewValues( void ) {
 		}
 	}
 
-	if ( cg.renderingThirdPerson ) {
+	if ( cg.demoFollowClient >= 0 ) {
+		// FnQL-game: demo playback from the eyes of another player
+		CG_DemoFollowView();
+	} else if ( cg.renderingThirdPerson ) {
 		// back away from character
 		CG_OffsetThirdPersonView();
 	} else {
@@ -863,6 +937,13 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 
 	// decide on third person view
 	cg.renderingThirdPerson = cg_thirdPerson.integer || (cg.snap->ps.stats[STAT_HEALTH] <= 0);
+
+	// FnQL-game: cg_demoFollow views the demo from another player, so the
+	// demo player is drawn as in third person
+	cg.demoFollowClient = CG_DemoFollowClient();
+	if ( cg.demoFollowClient >= 0 ) {
+		cg.renderingThirdPerson = qtrue;
+	}
 
 	CG_TrackClientTeamChange();
 
